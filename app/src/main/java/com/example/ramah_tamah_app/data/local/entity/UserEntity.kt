@@ -6,49 +6,52 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "users")
 data class UserEntity(
-    @PrimaryKey
     @ColumnInfo(name = "user_id")
-    val userId: Long,
-    
+    val userId: Long = 0L,
+
+    // NIK unik per user. Sebelumnya PK = user_id yang selalu 0 (id tidak ada di JSON),
+    // sehingga semua user saling menimpa satu sama lain.
+    @PrimaryKey
     @ColumnInfo(name = "nik")
     val nik: String,
-    
+
     @ColumnInfo(name = "nama")
     val nama: String,
-    
+
     @ColumnInfo(name = "departemen")
     val departemen: String,
-    
+
     @ColumnInfo(name = "role")
     val role: String,
-    
-    @ColumnInfo(name = "sudah_hadir")
-    val sudahHadir: Boolean = false,
-    
-    @ColumnInfo(name = "waktu_datang")
-    val waktuDatang: String? = null,
-    
-    @ColumnInfo(name = "is_pemenang")
-    val isPemenang: Boolean = false,
-    
-    @ColumnInfo(name = "pemenang_id")
-    val pemenangId: Long? = null,
-    
-    @ColumnInfo(name = "hadiah")
-    val hadiah: String? = null,
-    
-    @ColumnInfo(name = "waktu_menang")
-    val waktuMenang: String? = null,
-    
-    @ColumnInfo(name = "status_pengambilan")
-    val statusPengambilan: String? = null,
-    
-    @ColumnInfo(name = "waktu_pengambilan")
-    val waktuPengambilan: String? = null,
-    
+
+    @ColumnInfo(name = "created_at")
+    val createdAt: String? = null,
+
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: String? = null,
+
+    @ColumnInfo(name = "password_hash")
+    val passwordHash: String? = null,
+
     @ColumnInfo(name = "last_synced")
-    val lastSynced: Long = System.currentTimeMillis()
+    val lastSynced: Long = System.currentTimeMillis(),
+
+    // true hanya untuk user yang sedang login
+    @ColumnInfo(name = "is_current", defaultValue = "0")
+    val isCurrent: Boolean = false
 ) {
+    val isAdministrator: Boolean
+        get() = role == "administrator"
+
+    val isDrawer: Boolean
+        get() = role == "drawer"
+
+    val isScanner: Boolean
+        get() = role == "scanner"
+
+    val isUser: Boolean
+        get() = role == "user"
+
     val isAdmin: Boolean
-        get() = role == "admin"
+        get() = isAdministrator
 }

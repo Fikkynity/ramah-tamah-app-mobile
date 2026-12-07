@@ -198,16 +198,7 @@ fun LoginScreen(
                                 if (nik.isBlank() || password.isBlank()) {
                                     localError = "NIK dan Password tidak boleh kosong"
                                 } else {
-                                    viewModel.login(
-                                        nik = nik,
-                                        password = password,
-                                        onSuccess = {
-                                            onLoginSuccess(viewModel.currentUser.value?.isAdmin == true)
-                                        },
-                                        onError = { msg ->
-                                            localError = msg
-                                        }
-                                    )
+                                    viewModel.login(nik, password)
                                 }
                             }
                         ),
@@ -239,16 +230,7 @@ fun LoginScreen(
                             if (nik.isBlank() || password.isBlank()) {
                                 localError = "NIK dan Password tidak boleh kosong"
                             } else {
-                                viewModel.login(
-                                    nik = nik,
-                                    password = password,
-                                    onSuccess = {
-                                        onLoginSuccess(viewModel.currentUser.value?.isAdmin == true)
-                                    },
-                                    onError = { msg ->
-                                        localError = msg
-                                    }
-                                )
+                                viewModel.login(nik, password)
                             }
                         },
                         enabled = !viewModel.isLoading,

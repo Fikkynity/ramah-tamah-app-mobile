@@ -185,20 +185,7 @@ fun EditProfileScreen(
                             onDone = {
                                 focusManager.clearFocus()
                                 if (nama.isNotBlank() && departemen.isNotBlank()) {
-                                    viewModel.updateProfile(
-                                        nik = user.nik,
-                                        nama = nama,
-                                        departemen = departemen,
-                                        onSuccess = { msg ->
-                                            successMessage = msg
-                                            errorMessage = null
-                                            onProfileUpdated()
-                                        },
-                                        onError = { msg ->
-                                            errorMessage = msg
-                                            successMessage = null
-                                        }
-                                    )
+                                    viewModel.updateProfile(nama, departemen)
                                 }
                             }
                         ),
@@ -264,20 +251,7 @@ fun EditProfileScreen(
                             } else if (departemen.isBlank()) {
                                 errorMessage = "Departemen tidak boleh kosong"
                             } else {
-                                viewModel.updateProfile(
-                                    nik = user.nik,
-                                    nama = nama,
-                                    departemen = departemen,
-                                    onSuccess = { msg ->
-                                        successMessage = msg
-                                        errorMessage = null
-                                        onProfileUpdated()
-                                    },
-                                    onError = { msg ->
-                                        errorMessage = msg
-                                        successMessage = null
-                                    }
-                                )
+                                viewModel.updateProfile(nama, departemen)
                             }
                         },
                         enabled = !viewModel.isLoading,

@@ -29,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ramah_tamah_app.data.model.UserListItem
 import com.example.ramah_tamah_app.ui.theme.GradientEnd
 import com.example.ramah_tamah_app.ui.theme.GradientStart
@@ -74,10 +77,22 @@ fun UserManagementScreen(
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(Unit) {
-        viewModel.loadUsers()
+        // Trigger background refresh - UI shows cached data immediately via Flow
+        viewModel.refreshUsers()
     }
 
-    val users = viewModel.usersList
+    // Observe local DB Flow - shows cached data instantly, updates when refresh completes
+    val allUsers by viewModel.users.collectAsState(initial = emptyList())
+
+    // Local filtering - instant, no API calls
+    val users = remember(allUsers, searchQuery) {
+        if (searchQuery.isBlank()) allUsers
+        else allUsers.filter { user ->
+            user.nik.contains(searchQuery, ignoreCase = true) ||
+            user.nama.contains(searchQuery, ignoreCase = true) ||
+            user.departemen.contains(searchQuery, ignoreCase = true)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -97,7 +112,7 @@ fun UserManagementScreen(
             )
 
             Text(
-                text = "Cari dan ubah role user (admin/user)",
+                text = "Cari dan ubah role user (administrator/drawer/scanner/user)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
             )
@@ -120,10 +135,7 @@ fun UserManagementScreen(
                 ) {
                     OutlinedTextField(
                         value = searchQuery,
-                        onValueChange = { 
-                            searchQuery = it
-                            viewModel.loadUsers(searchQuery)
-                        },
+                        onValueChange = { searchQuery = it },
                         placeholder = { Text("Cari NIK, nama, atau departemen...") },
                         leadingIcon = {
                             Icon(
@@ -132,9 +144,8 @@ fun UserManagementScreen(
                             )
                         },
                         trailingIcon = {
-                            IconButton(onClick = { 
+                            IconButton(onClick = {
                                 searchQuery = ""
-                                viewModel.loadUsers()
                             }) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
@@ -147,10 +158,7 @@ fun UserManagementScreen(
                             imeAction = ImeAction.Search
                         ),
                         keyboardActions = KeyboardActions(
-                            onSearch = {
-                                focusManager.clearFocus()
-                                viewModel.loadUsers(searchQuery)
-                            }
+                            onSearch = { focusManager.clearFocus() }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Primary,
@@ -162,6 +170,7 @@ fun UserManagementScreen(
             }
 
             // Success/Error Messages
+            val displayError = errorMessage ?: viewModel.errorMessage
             if (successMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(
@@ -180,7 +189,7 @@ fun UserManagementScreen(
                 }
             }
 
-            if (errorMessage != null) {
+            if (displayError != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -189,7 +198,7 @@ fun UserManagementScreen(
                     )
                 ) {
                     Text(
-                        text = errorMessage ?: "",
+                        text = displayError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
@@ -210,8 +219,8 @@ fun UserManagementScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Users List
-            if (viewModel.isLoadingUsers) {
+            // Users List — tampilkan cache dulu; spinner hanya bila belum ada data sama sekali
+            if (users.isEmpty() && viewModel.isLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -237,6 +246,13 @@ fun UserManagementScreen(
                     )
                 }
             } else {
+                if (viewModel.isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -257,52 +273,46 @@ fun UserManagementScreen(
     // Role Change Dialog
     if (showRoleDialog && selectedUser != null) {
         AlertDialog(
-            onDismissRequest = { 
+            onDismissRequest = {
                 showRoleDialog = false
                 selectedUser = null
             },
-            title = { 
-                Text("Ubah Role User") 
+            title = {
+                Text("Ubah Role User")
             },
-            text = { 
-                Column {
-                    Text("Nama: ${selectedUser?.nama}")
-                    Text("NIK: ${selectedUser?.nik}")
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("Pilih role baru:")
+            text = {
+                selectedUser?.let { user ->
+                    Column {
+                        Text("Nama: ${user.nama}")
+                        Text("NIK: ${user.nik}")
+                        Text("Role saat ini: ${user.role.uppercase()}")
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text("Pilih role baru:")
+                    }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        val newRole = if (selectedUser?.role == "admin") "user" else "admin"
-                        viewModel.updateUserRole(
-                            nik = selectedUser?.nik ?: "",
-                            newRole = newRole,
-                            onSuccess = { msg ->
-                                successMessage = msg
-                                errorMessage = null
-                                showRoleDialog = false
-                                selectedUser = null
-                            },
-                            onError = { msg ->
-                                errorMessage = msg
-                                successMessage = null
-                                showRoleDialog = false
-                                selectedUser = null
-                            }
+                selectedUser?.let { user ->
+                    Button(
+                        onClick = {
+                            val newRole = if (user.role == "administrator") "user" else "administrator"
+                            viewModel.updateUserRole(user.nik, newRole)
+                            successMessage = "Berhasil ubah role menjadi ${newRole.uppercase()}"
+                            errorMessage = null
+                            showRoleDialog = false
+                            selectedUser = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Primary
                         )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Primary
-                    )
-                ) {
-                    val newRole = if (selectedUser?.role == "admin") "USER" else "ADMIN"
-                    Text("Jadikan $newRole")
+                    ) {
+                        val newRole = if (user.role == "administrator") "USER" else "ADMINISTRATOR"
+                        Text("Jadikan $newRole")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                TextButton(onClick = {
                     showRoleDialog = false
                     selectedUser = null
                 }) {
@@ -318,7 +328,7 @@ fun UserListItemCard(
     user: UserListItem,
     onRoleChangeClick: () -> Unit
 ) {
-    val isAdmin = user.role == "admin"
+    val isAdmin = user.role == "administrator"
 
     Card(
         modifier = Modifier
@@ -340,9 +350,9 @@ fun UserListItemCard(
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isAdmin) 
+                        if (isAdmin)
                             Brush.linearGradient(listOf(GradientStart, GradientEnd))
-                        else 
+                        else
                             Brush.linearGradient(listOf(Color(0xFF5DADE2), Color(0xFF3498DB)))
                     ),
                 contentAlignment = Alignment.Center
@@ -389,7 +399,7 @@ fun UserListItemCard(
                 )
             ) {
                 Text(
-                    text = if (isAdmin) "ADMIN" else "USER",
+                    text = user.role.uppercase(),
                     fontWeight = FontWeight.Bold,
                     color = if (isAdmin) Color(0xFFF39C12) else Color(0xFF2980B9)
                 )

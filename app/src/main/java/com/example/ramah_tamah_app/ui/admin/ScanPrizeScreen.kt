@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,11 +72,15 @@ fun ScanPrizeScreen(
     modifier: Modifier = Modifier
 ) {
     var nik by remember { mutableStateOf("") }
-    var successMessage by remember { mutableStateOf<String?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<String?>(null) }
     var hasCameraPermission by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+
+    // Bersihkan state lama setiap kali layar dibuka.
+    LaunchedEffect(Unit) {
+        viewModel.resetPrizeScan()
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -88,19 +94,19 @@ fun ScanPrizeScreen(
         if (result.contents != null) {
             val scannedNik = result.contents.trim()
             nik = scannedNik
-            viewModel.scanPrize(
-                nik = scannedNik,
-                onSuccess = { msg ->
-                    successMessage = msg
-                    errorMessage = null
-                    nik = ""
-                },
-                onError = { msg ->
-                    errorMessage = msg
-                    successMessage = null
-                }
-            )
+            localError = null
+            viewModel.checkPrize(scannedNik)
         }
+    }
+
+    fun submitNik() {
+        focusManager.clearFocus()
+        if (nik.isBlank()) {
+            localError = "NIK tidak boleh kosong"
+            return
+        }
+        localError = null
+        viewModel.checkPrize(nik)
     }
 
     fun startQrScanner() {
@@ -111,7 +117,8 @@ fun ScanPrizeScreen(
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 setPrompt("Arahkan kamera ke QR Code pemenang")
                 setBeepEnabled(true)
-                setOrientationLocked(false)
+                // Kunci ke portrait supaya tidak perlu memutar HP saat scan.
+                setOrientationLocked(true)
                 setBarcodeImageEnabled(false)
             }
             scanLauncher.launch(options)
@@ -219,8 +226,13 @@ fun ScanPrizeScreen(
                         value = nik,
                         onValueChange = {
                             nik = it
-                            successMessage = null
-                            errorMessage = null
+                            localError = null
+                            if (viewModel.prizeResult != null ||
+                                viewModel.prizeMessage != null ||
+                                viewModel.prizeError != null
+                            ) {
+                                viewModel.resetPrizeScan()
+                            }
                         },
                         label = { Text("NIK Pemenang") },
                         placeholder = { Text("Contoh: 1999-000527") },
@@ -230,23 +242,7 @@ fun ScanPrizeScreen(
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (nik.isNotBlank()) {
-                                    viewModel.scanPrize(
-                                        nik = nik,
-                                        onSuccess = { msg ->
-                                            successMessage = msg
-                                            errorMessage = null
-                                            nik = ""
-                                        },
-                                        onError = { msg ->
-                                            errorMessage = msg
-                                            successMessage = null
-                                        }
-                                    )
-                                }
-                            }
+                            onDone = { submitNik() }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Primary,
@@ -255,70 +251,10 @@ fun ScanPrizeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (successMessage != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFE8F8F5)
-                            )
-                        ) {
-                            Text(
-                                text = successMessage ?: "",
-                                color = Color(0xFF27AE60),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
-
-                    if (errorMessage != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFFDEDEC)
-                            )
-                        ) {
-                            Text(
-                                text = errorMessage ?: "",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     OutlinedButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            if (nik.isNotBlank()) {
-                                viewModel.scanPrize(
-                                    nik = nik,
-                                    onSuccess = { msg ->
-                                        successMessage = msg
-                                        errorMessage = null
-                                        nik = ""
-                                    },
-                                    onError = { msg ->
-                                        errorMessage = msg
-                                        successMessage = null
-                                    }
-                                )
-                            } else {
-                                errorMessage = "NIK tidak boleh kosong"
-                            }
-                        },
+                        onClick = { submitNik() },
                         enabled = !viewModel.isLoading,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -343,14 +279,183 @@ fun ScanPrizeScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Konfirmasi Pengambilan Hadiah",
+                                text = "Cek Data Pemenang",
                                 fontWeight = FontWeight.Bold,
                                 color = Primary
                             )
                         }
                     }
+
+                    val displayError = localError ?: viewModel.prizeError
+                    if (displayError != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        ScanErrorCard(message = displayError)
+                    }
+
+                    val successText = viewModel.prizeMessage
+                    if (successText != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFE8F8F5)
+                            )
+                        ) {
+                            Text(
+                                text = successText,
+                                color = Color(0xFF27AE60),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp)
+                            )
+                        }
+                    }
+
+                    val prize = viewModel.prizeResult
+                    if (prize != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        WinnerDetailCard(
+                            nama = prize.nama,
+                            nik = prize.nik,
+                            departemen = prize.departemen,
+                            hadiah = prize.hadiah,
+                            status = (prize.statusPengambilan ?: "MENANG").uppercase(),
+                            waktuPengambilan = prize.waktuPengambilan,
+                            isLoading = viewModel.isLoading,
+                            onConfirm = { viewModel.takePrize(prize.id) }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WinnerDetailCard(
+    nama: String,
+    nik: String,
+    departemen: String,
+    hadiah: String,
+    status: String,
+    waktuPengambilan: String?,
+    isLoading: Boolean,
+    onConfirm: () -> Unit
+) {
+    val isTaken = status.equals("DIAMBIL", ignoreCase = true)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Data Pemenang",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PrizeDetailRow(label = "Nama", value = nama)
+            PrizeDetailRow(label = "NIK", value = nik)
+            PrizeDetailRow(label = "Departemen", value = departemen)
+            PrizeDetailRow(label = "Hadiah", value = hadiah)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Surface(
+                color = if (isTaken) Color(0xFF27AE60) else Color(0xFFF39C12),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = status,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+
+            if (isTaken) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (waktuPengambilan.isNullOrBlank()) {
+                        "Hadiah sudah diambil."
+                    } else {
+                        "Hadiah sudah diambil pada $waktuPengambilan."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onConfirm,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Primary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Konfirmasi Ambil Hadiah",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrizeDetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,11 +72,15 @@ fun ScanAttendanceScreen(
     modifier: Modifier = Modifier
 ) {
     var nik by remember { mutableStateOf("") }
-    var successMessage by remember { mutableStateOf<String?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<String?>(null) }
     var hasCameraPermission by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+
+    // Bersihkan state lama setiap kali layar dibuka.
+    LaunchedEffect(Unit) {
+        viewModel.resetAttendanceScan()
+    }
 
     // Camera permission launcher
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -91,19 +96,19 @@ fun ScanAttendanceScreen(
         if (result.contents != null) {
             val scannedNik = result.contents.trim()
             nik = scannedNik
-            viewModel.scanAttendance(
-                nik = scannedNik,
-                onSuccess = { msg ->
-                    successMessage = msg
-                    errorMessage = null
-                    nik = ""
-                },
-                onError = { msg ->
-                    errorMessage = msg
-                    successMessage = null
-                }
-            )
+            localError = null
+            viewModel.scanAttendance(scannedNik)
         }
+    }
+
+    fun submitNik() {
+        focusManager.clearFocus()
+        if (nik.isBlank()) {
+            localError = "NIK tidak boleh kosong"
+            return
+        }
+        localError = null
+        viewModel.scanAttendance(nik)
     }
 
     fun startQrScanner() {
@@ -114,7 +119,8 @@ fun ScanAttendanceScreen(
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 setPrompt("Arahkan kamera ke QR Code peserta")
                 setBeepEnabled(true)
-                setOrientationLocked(false)
+                // Kunci ke portrait supaya tidak perlu memutar HP saat scan.
+                setOrientationLocked(true)
                 setBarcodeImageEnabled(false)
             }
             scanLauncher.launch(options)
@@ -224,8 +230,13 @@ fun ScanAttendanceScreen(
                         value = nik,
                         onValueChange = {
                             nik = it
-                            successMessage = null
-                            errorMessage = null
+                            localError = null
+                            if (viewModel.attendanceResult != null ||
+                                viewModel.attendanceMessage != null ||
+                                viewModel.attendanceError != null
+                            ) {
+                                viewModel.resetAttendanceScan()
+                            }
                         },
                         label = { Text("NIK Peserta") },
                         placeholder = { Text("Contoh: 1999-000527") },
@@ -235,23 +246,7 @@ fun ScanAttendanceScreen(
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (nik.isNotBlank()) {
-                                    viewModel.scanAttendance(
-                                        nik = nik,
-                                        onSuccess = { msg ->
-                                            successMessage = msg
-                                            errorMessage = null
-                                            nik = ""
-                                        },
-                                        onError = { msg ->
-                                            errorMessage = msg
-                                            successMessage = null
-                                        }
-                                    )
-                                }
-                            }
+                            onDone = { submitNik() }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Primary,
@@ -260,70 +255,10 @@ fun ScanAttendanceScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (successMessage != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFE8F8F5)
-                            )
-                        ) {
-                            Text(
-                                text = successMessage ?: "",
-                                color = Color(0xFF27AE60),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
-
-                    if (errorMessage != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFFDEDEC)
-                            )
-                        ) {
-                            Text(
-                                text = errorMessage ?: "",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     OutlinedButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            if (nik.isNotBlank()) {
-                                viewModel.scanAttendance(
-                                    nik = nik,
-                                    onSuccess = { msg ->
-                                        successMessage = msg
-                                        errorMessage = null
-                                        nik = ""
-                                    },
-                                    onError = { msg ->
-                                        errorMessage = msg
-                                        successMessage = null
-                                    }
-                                )
-                            } else {
-                                errorMessage = "NIK tidak boleh kosong"
-                            }
-                        },
+                        onClick = { submitNik() },
                         enabled = !viewModel.isLoading,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -354,8 +289,138 @@ fun ScanAttendanceScreen(
                             )
                         }
                     }
+
+                    val displayError = localError ?: viewModel.attendanceError
+                    if (displayError != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        ScanErrorCard(message = displayError)
+                    }
+
+                    val result = viewModel.attendanceResult
+                    val isAlreadyAttended = result?.type == "already_attended"
+                    val message = viewModel.attendanceMessage
+                    if (message != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isAlreadyAttended) {
+                                    Color(0xFFFFF8E1)
+                                } else {
+                                    Color(0xFFE8F8F5)
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = message,
+                                color = if (isAlreadyAttended) Color(0xFFB7791F) else Color(0xFF27AE60),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp)
+                            )
+                        }
+                    }
+
+                    val participant = result?.participant
+                    if (participant != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        AttendanceDetailCard(
+                            nama = participant.nama,
+                            nik = participant.nik,
+                            departemen = participant.departemen,
+                            isAlreadyAttended = isAlreadyAttended,
+                            waktuDatang = result?.waktuDatang
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AttendanceDetailCard(
+    nama: String,
+    nik: String,
+    departemen: String,
+    isAlreadyAttended: Boolean,
+    waktuDatang: String?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Data Peserta",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            AttendanceDetailRow(label = "Nama", value = nama)
+            AttendanceDetailRow(label = "NIK", value = nik)
+            AttendanceDetailRow(label = "Departemen", value = departemen)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Surface(
+                color = if (isAlreadyAttended) Color(0xFFF39C12) else Color(0xFF27AE60),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = if (isAlreadyAttended) "SUDAH HADIR" else "HADIR",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+
+            if (!waktuDatang.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Waktu datang: $waktuDatang",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttendanceDetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

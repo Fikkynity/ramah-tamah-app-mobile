@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+// import androidx.compose.foundation.layout.weight - removed for KSP compatibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ramah_tamah_app.data.model.User
+import com.example.ramah_tamah_app.data.model.AdminStats
 import com.example.ramah_tamah_app.data.model.WinnerItem
 import com.example.ramah_tamah_app.ui.theme.GradientEnd
 import com.example.ramah_tamah_app.ui.theme.GradientStart
@@ -61,12 +62,12 @@ fun AdminDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
-        viewModel.loadAdminStats()
+        viewModel.loadDashboardStats()
         viewModel.loadWinners()
     }
 
-    val stats = viewModel.adminStats.collectAsState().value
-    val winners = viewModel.winnersList.collectAsState().value
+    val stats = viewModel.dashboardStats.collectAsState(initial = null).value
+    val winners = viewModel.winners.collectAsState(initial = emptyList()).value
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -137,7 +138,7 @@ fun AdminDashboardScreen(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = "ADMIN",
+                                                text = "ADMINISTRATOR",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Primary
@@ -152,8 +153,8 @@ fun AdminDashboardScreen(
                                 }
                             }
 
-                            IconButton(onClick = { 
-                                viewModel.loadAdminStats()
+                            IconButton(onClick = {
+                                viewModel.loadDashboardStats()
                                 viewModel.loadWinners()
                             }) {
                                 Icon(
@@ -188,18 +189,14 @@ fun AdminDashboardScreen(
                         title = "Total Peserta",
                         value = "${stats?.totalPeserta ?: 0}",
                         icon = Icons.Default.Group,
-                        cardColor = Color(0xFFEBF5FB),
-                        iconColor = Color(0xFF2980B9),
-                        modifier = Modifier.weight(1f)
+                        color = Color(0xFF3498DB)
                     )
 
                     StatCard(
                         title = "Peserta Hadir",
                         value = "${stats?.totalHadir ?: 0}",
                         icon = Icons.Default.CheckCircle,
-                        cardColor = Color(0xFFE8F8F5),
-                        iconColor = Color(0xFF27AE60),
-                        modifier = Modifier.weight(1f)
+                        color = Color(0xFF27AE60)
                     )
                 }
 
@@ -213,18 +210,14 @@ fun AdminDashboardScreen(
                         title = "Total Pemenang",
                         value = "${stats?.totalPemenang ?: 0}",
                         icon = Icons.Default.EmojiEvents,
-                        cardColor = Color(0xFFFEF9E7),
-                        iconColor = Color(0xFFF39C12),
-                        modifier = Modifier.weight(1f)
+                        color = Color(0xFFF39C12)
                     )
 
                     StatCard(
-                        title = "Hadiah Diambil",
-                        value = "${stats?.totalHadiahDiambil ?: 0}",
+                        title = "Hadiah Tersedia",
+                        value = "${stats?.totalHadiah ?: 0}",
                         icon = Icons.Default.CardGiftcard,
-                        cardColor = Color(0xFFF4ECF7),
-                        iconColor = Color(0xFF8E44AD),
-                        modifier = Modifier.weight(1f)
+                        color = Color(0xFF9B59B6)
                     )
                 }
 
@@ -241,7 +234,7 @@ fun AdminDashboardScreen(
             }
 
             // Winners List
-            if (viewModel.isLoadingWinners) {
+            if (viewModel.isLoading) {
                 item {
                     Box(
                         modifier = Modifier
@@ -271,7 +264,7 @@ fun AdminDashboardScreen(
                     }
                 }
             } else {
-                items(winners) { winner ->
+                itemsIndexed(winners) { index, winner ->
                     WinnerListItem(winner)
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -285,19 +278,19 @@ fun StatCard(
     title: String,
     value: String,
     icon: ImageVector,
-    cardColor: Color,
-    iconColor: Color,
+    color: Color,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
-            .shadow(elevation = 2.dp, shape = RoundedCornerShape(16.dp)),
+            .fillMaxWidth()
+            .height(80.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(16.dp),
             horizontalAlignment = Alignment.Start
         ) {
@@ -305,13 +298,13 @@ fun StatCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(iconColor.copy(alpha = 0.15f)),
+                    .background(color.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = iconColor,
+                    tint = color,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -322,13 +315,13 @@ fun StatCard(
                 text = value,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.Black
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.DarkGray,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 fontWeight = FontWeight.Medium
             )
         }
@@ -338,7 +331,7 @@ fun StatCard(
 @Composable
 fun WinnerListItem(winner: WinnerItem) {
     val isDiambil = winner.statusPengambilan == "DIAMBIL"
-    
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -371,7 +364,7 @@ fun WinnerListItem(winner: WinnerItem) {
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = winner.nama,
                     style = MaterialTheme.typography.titleSmall,

@@ -1,10 +1,7 @@
 package com.example.ramah_tamah_app
 
 import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
 
-class RamahTamahApplication : Application() {
-
-    override fun onCreate() {
-        super.onCreate()
-    }
-}
+@HiltAndroidApp
+class RamahTamahApplication : Application()

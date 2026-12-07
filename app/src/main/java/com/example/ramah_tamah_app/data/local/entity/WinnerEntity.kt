@@ -8,10 +8,10 @@ import androidx.room.PrimaryKey
 data class WinnerEntity(
     @PrimaryKey
     @ColumnInfo(name = "id")
-    val id: Long,
+    val id: String,
     
     @ColumnInfo(name = "peserta_id")
-    val pesertaId: Long,
+    val pesertaId: String,
     
     @ColumnInfo(name = "nik")
     val nik: String,
